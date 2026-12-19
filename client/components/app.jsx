@@ -1,6 +1,5 @@
 import React, { Component } from 'react';
 import { BrowserRouter as Router, Route, Switch } from 'react-router-dom';
-import { QuantityContext } from '../QuantityContext';
 
 import Header from './header';
 import ProductList from './product-list';
@@ -14,17 +13,12 @@ class App extends Component {
     this.state = {
       message: null,
       isLoading: true,
-      view: {
-        name: 'catalog',
-        params: {}
-      },
-      cart: [],
-      quantity: 0
+      cart: []
     };
-    this.setView = this.setView.bind(this);
     this.addToCart = this.addToCart.bind(this);
     this.placeOrder = this.placeOrder.bind(this);
     this.deleteItem = this.deleteItem.bind(this);
+    this.updateQuantity = this.updateQuantity.bind(this);
   }
 
   componentDidMount() {
@@ -36,19 +30,11 @@ class App extends Component {
     this.getCartItems();
   }
 
-  setView(name, params) {
-    this.setState({
-      view: {
-        name,
-        params
-      }
-    });
-  }
-
   async getCartItems() {
     try {
       const response = await fetch('/api/cart');
       const cart = await response.json();
+      if (!response.ok) throw new Error(cart.error);
       this.setState({
         cart
       });
@@ -58,8 +44,6 @@ class App extends Component {
   }
 
   async addToCart(product, quantity) {
-    // eslint-disable-next-line no-console
-    console.log('Quantity:', quantity);
     try {
       const productAdded = {
         productId: product.productId,
@@ -73,19 +57,20 @@ class App extends Component {
         headers
       });
       const json = await response.json();
-      // eslint-disable-next-line no-console
-      console.log('JSON:', json);
+      if (!response.ok) throw new Error(json.error);
       this.setState(previous => {
-        const updatedCart = [...previous.cart];
-        updatedCart.push(json);
+        const alreadyInCart = previous.cart.some(item => item.cartItemId === json.cartItemId);
         return {
-          cart: updatedCart
+          cart: alreadyInCart
+            ? previous.cart.map(item => item.cartItemId === json.cartItemId ? json : item)
+            : [...previous.cart, json]
         };
       }, () => {
         alert(`${json.name} added to cart!`);
       });
     } catch (error) {
       console.error(error.message);
+      alert('Sorry, that item could not be added to your cart.');
     }
   }
 
@@ -93,79 +78,97 @@ class App extends Component {
     try {
       const headers = new Headers();
       headers.append('Content-Type', 'application/json');
-      await fetch('/api/orders', {
+      const response = await fetch('/api/orders', {
         method: 'POST',
         body: JSON.stringify(order),
         headers
       });
+      if (!response.ok) {
+        const json = await response.json();
+        throw new Error(json.error);
+      }
       this.setState({
         cart: []
       });
+      return true;
     } catch (error) {
       console.error(error.message);
+      alert('Sorry, your order could not be placed.');
+      return false;
     }
   }
 
   async deleteItem(cartItemId) {
     try {
-      const headers = new Headers();
-      headers.append('Content-Type', 'application/json');
-      await fetch(`/api/cartItems/${cartItemId}`, {
-        method: 'DELETE',
-        headers
+      const response = await fetch(`/api/cartItems/${cartItemId}`, {
+        method: 'DELETE'
       });
-      this.setState(previous => {
-        const updatedCart = [...previous.cart];
-        const findIndex = updatedCart.findIndex(item => item.cartItemId === cartItemId);
-        updatedCart.splice(findIndex, 1);
-        return {
-          cart: updatedCart
-        };
-      });
+      if (!response.ok) {
+        const json = await response.json();
+        throw new Error(json.error);
+      }
+      this.setState(previous => ({
+        cart: previous.cart.filter(item => item.cartItemId !== cartItemId)
+      }));
+      return true;
     } catch (error) {
       console.error(error.message);
+      return false;
+    }
+  }
+
+  async updateQuantity(cartItemId, quantity) {
+    try {
+      const headers = new Headers();
+      headers.append('Content-Type', 'application/json');
+      const response = await fetch(`/api/cartItems/${cartItemId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ quantity }),
+        headers
+      });
+      const json = await response.json();
+      if (!response.ok) throw new Error(json.error);
+      this.setState(previous => ({
+        cart: previous.cart.map(item => item.cartItemId === cartItemId
+          ? { ...item, quantity: json.quantity }
+          : item)
+      }));
+    } catch (error) {
+      console.error(error.message);
+      alert('Sorry, the quantity could not be updated.');
     }
   }
 
   render() {
+    const cartItemCount = this.state.cart.reduce((count, item) => count + item.quantity, 0);
     return (
       <Router>
-        <QuantityContext.Provider>
-          <Header
-            cartItemCount={this.state.cart.length} />
-          <Switch>
-            <Route path="/cart" render={props =>
-              <React.Fragment>
-                <CartSummary
-                  deleteItem={this.deleteItem}
-                  cart={this.state.cart} />
-              </React.Fragment>
-            } />
-            <Route path="/checkout" render={props =>
-              <React.Fragment>
-                <CheckoutForm
-                  {...props}
-                  cart={this.state.cart}
-                  placeOrder={this.placeOrder} />
-              </React.Fragment>
-            } />
-            <Route path="/:productId" render={props =>
-              <React.Fragment>
-                <ProductDetails
-                  cart={this.state.cart}
-                  params={this.state.view.params}
-                  addToCart={this.addToCart} />
-              </React.Fragment>
-            } />
-            <Route path="/" render={props =>
-              <React.Fragment>
-                <ProductList
-                  setView={this.setView} />
-              </React.Fragment>
-            } />
-            <Route render={() => <div className="m-4 h1"><em>404:</em> Page not found</div>} />
-          </Switch>
-        </QuantityContext.Provider>
+        <Header
+          cartItemCount={cartItemCount} />
+        <Switch>
+          <Route path="/cart" render={props =>
+            <CartSummary
+              deleteItem={this.deleteItem}
+              updateQuantity={this.updateQuantity}
+              cart={this.state.cart} />
+          } />
+          <Route path="/checkout" render={props =>
+            <CheckoutForm
+              {...props}
+              cart={this.state.cart}
+              placeOrder={this.placeOrder} />
+          } />
+          <Route path="/:productId(\d+)" render={props =>
+            <ProductDetails
+              cart={this.state.cart}
+              params={props.match.params}
+              addToCart={this.addToCart} />
+          } />
+          <Route exact path="/" render={props =>
+            <ProductList />
+          } />
+          <Route render={() => <div className="m-4 h1"><em>404:</em> Page not found</div>} />
+        </Switch>
       </Router>
     );
   }

@@ -1,4 +1,5 @@
 require('dotenv/config');
+const path = require('path');
 const express = require('express');
 
 const db = require('./database');
@@ -69,7 +70,8 @@ app.get('/api/cart', (req, res, next) => {
       "p"."shortDescription"
         FROM "cartItems" AS "c"
         JOIN "products" AS "p" USING ("productId")
-      WHERE "c"."cartId" = $1;
+      WHERE "c"."cartId" = $1
+      ORDER BY "c"."cartItemId" ASC;
     `;
     db.query(sql, [sessionCartId])
       .then(result => {
@@ -82,9 +84,13 @@ app.get('/api/cart', (req, res, next) => {
 });
 
 app.post('/api/cart', (req, res, next) => {
-  const { productId, quantity } = req.body;
+  const { productId } = req.body;
+  const quantity = req.body.quantity === undefined ? 1 : Number(req.body.quantity);
   if ((!parseInt(productId, 10)) || (parseInt(productId, 10) < 1)) {
     throw new ClientError('The productId must be a positive integer.', 400);
+  }
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new ClientError('The quantity must be a positive integer.', 400);
   }
   const sql = `
     SELECT "price"
@@ -94,18 +100,13 @@ app.post('/api/cart', (req, res, next) => {
   db.query(sql, [productId])
     .then(result => {
       if (result.rows.length === 0) {
-        throw new ClientError(`The product with productId ${productId} not found.`, 400);
+        throw new ClientError(`The product with productId ${productId} not found.`, 404);
       }
       if (req.session.cartId) {
-        // eslint-disable-next-line no-console
-        console.log('Result:', result);
-        const cart = {
+        return {
           cartId: req.session.cartId,
           price: result.rows[0].price
         };
-        // eslint-disable-next-line no-console
-        console.log('Cart:', cart);
-        return cart;
       }
       const cartIdSql = `
         INSERT INTO "carts" ("cartId", "createdAt")
@@ -115,26 +116,34 @@ app.post('/api/cart', (req, res, next) => {
       return (
         db.query(cartIdSql)
           .then(cartResult => {
-            const cartIdPrice = {
+            return {
               cartId: cartResult.rows[0].cartId,
-              price: result.rows[0].price,
-              quantity
+              price: result.rows[0].price
             };
-            // eslint-disable-next-line no-console
-            console.log('CartIdPrice:', cartIdPrice);
-            return cartIdPrice;
           })
       );
     })
     .then(cartIdPrice => {
-      // eslint-disable-next-line no-console
-      console.log('cartIdPrice:', cartIdPrice);
       req.session.cartId = cartIdPrice.cartId;
-      const cartValues = [cartIdPrice.cartId, productId, cartIdPrice.price, cartIdPrice.quantity];
+      const cartValues = [cartIdPrice.cartId, productId, cartIdPrice.price, quantity];
+      // Adding a product that is already in the cart increases its quantity
+      // instead of creating a second line for the same product.
       const cartIdSql = `
-        INSERT INTO "cartItems" ("cartId", "productId", "price", "quantity")
-        VALUES ($1, $2, $3, $4)
-          RETURNING "cartItemId";
+        WITH "updated" AS (
+          UPDATE "cartItems"
+             SET "quantity" = "quantity" + $4
+           WHERE "cartId" = $1
+             AND "productId" = $2
+          RETURNING "cartItemId"
+        ), "inserted" AS (
+          INSERT INTO "cartItems" ("cartId", "productId", "price", "quantity")
+          SELECT $1, $2, $3, $4
+           WHERE NOT EXISTS (SELECT 1 FROM "updated")
+          RETURNING "cartItemId"
+        )
+        SELECT "cartItemId" FROM "updated"
+        UNION ALL
+        SELECT "cartItemId" FROM "inserted";
       `;
       return (
         db.query(cartIdSql, cartValues)
@@ -156,8 +165,6 @@ app.post('/api/cart', (req, res, next) => {
       return (
         db.query(cartItemSql, [cartItemId.rows[0].cartItemId])
           .then(joinResult => {
-            // eslint-disable-next-line no-console
-            console.log('JoinResult:', joinResult);
             res.status(201).json(joinResult.rows[0]);
           })
       );
@@ -199,12 +206,13 @@ app.delete('/api/cartItems/:cartItemId', (req, res, next) => {
   const sql = `
     DELETE FROM "cartItems"
           WHERE "cartItemId" = $1
+            AND "cartId" = $2
       RETURNING "cartItemId";
   `;
-  db.query(sql, [cartItemId])
+  db.query(sql, [cartItemId, cartId])
     .then(result => {
       if (result.rows.length === 0) {
-        throw new ClientError(`The cart item with cartItemId ${cartItemId} not found.`, 400);
+        throw new ClientError(`The cart item with cartItemId ${cartItemId} not found.`, 404);
       } else {
         res.sendStatus(204);
       }
@@ -212,8 +220,43 @@ app.delete('/api/cartItems/:cartItemId', (req, res, next) => {
     .catch(err => next(err));
 });
 
+app.patch('/api/cartItems/:cartItemId', (req, res, next) => {
+  const { cartId } = req.session;
+  if (!cartId) {
+    throw new ClientError('There is no cartId on this session.', 400);
+  }
+  const { cartItemId } = req.params;
+  if ((!parseInt(cartItemId, 10)) || (parseInt(cartItemId, 10) < 1)) {
+    throw new ClientError('The cartItemId must be a positive integer.', 400);
+  }
+  const quantity = Number(req.body.quantity);
+  if (!Number.isInteger(quantity) || quantity < 1) {
+    throw new ClientError('The quantity must be a positive integer.', 400);
+  }
+  const sql = `
+    UPDATE "cartItems"
+       SET "quantity" = $1
+     WHERE "cartItemId" = $2
+       AND "cartId" = $3
+    RETURNING "cartItemId", "quantity";
+  `;
+  db.query(sql, [quantity, cartItemId, cartId])
+    .then(result => {
+      if (result.rows.length === 0) {
+        throw new ClientError(`The cart item with cartItemId ${cartItemId} not found.`, 404);
+      }
+      res.status(200).json(result.rows[0]);
+    })
+    .catch(err => next(err));
+});
+
 app.use('/api', (req, res, next) => {
   next(new ClientError(`cannot ${req.method} ${req.originalUrl}`, 404));
+});
+
+app.get('*', (req, res, next) => {
+  if (!req.accepts('html')) return next();
+  res.sendFile(path.join(__dirname, 'public/index.html'));
 });
 
 app.use((err, req, res, next) => {

@@ -16,7 +16,7 @@ SET xmloption = content;
 SET client_min_messages = warning;
 SET row_security = off;
 
-DROP DATABASE shop;
+DROP DATABASE metalshop;
 --
 -- Name: shop; Type: DATABASE; Schema: -; Owner: -
 --

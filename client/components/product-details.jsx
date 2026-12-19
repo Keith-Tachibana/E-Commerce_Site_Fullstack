@@ -1,17 +1,17 @@
-import React, { Component, useState } from 'react';
+import React, { Component } from 'react';
 import { Link } from 'react-router-dom';
-import { QuantityContext } from '../QuantityContext';
 
 class ProductDetails extends Component {
   constructor(props) {
     super(props);
     this.state = {
       product: null,
+      error: null,
       artist: '',
       album: '',
-      year: 0
+      year: '',
+      quantity: 1
     };
-    this.handleChange = this.handleChange.bind(this);
     this.handlePlus = this.handlePlus.bind(this);
     this.handleMinus = this.handleMinus.bind(this);
   }
@@ -21,70 +21,73 @@ class ProductDetails extends Component {
     this.getSpecificProduct(params.productId);
   }
 
+  componentDidUpdate(prevProps) {
+    const { productId } = this.props.params;
+    if (productId !== prevProps.params.productId) {
+      this.setState({ product: null, error: null, quantity: 1 });
+      this.getSpecificProduct(productId);
+    }
+  }
+
   async getSpecificProduct(id) {
     try {
       const response = await fetch(`/api/products/${id}`);
       const product = await response.json();
+      if (!response.ok) {
+        this.setState({ error: product.error || 'Unable to load this product.' });
+        return;
+      }
       this.setState({
         product
       }, () => this.getInfo());
     } catch (error) {
       console.error(error.message);
+      this.setState({ error: 'Unable to load this product.' });
     }
   }
 
   getInfo() {
     const { product } = this.state;
+    const [artist = '', rest = ''] = product.name.split(':');
+    const [album = '', yearPart = ''] = rest.split('(');
     this.setState({
-      artist: product.name?.split(':')[0],
-      album: product.name?.split(':')[1].split('(')[0],
-      year: product.name?.split(':')[1].split('(')[1].slice(0, 4)
-    });
-  }
-
-  handleChange(event) {
-    const { name, value } = event.target;
-    this.setState({
-      [name]: value
+      artist,
+      album,
+      year: yearPart.slice(0, 4)
     });
   }
 
   handlePlus() {
-    this.setState(prev => {
-      return {
-        quantity: parseInt(prev.quantity + 1)
-      };
-    });
+    this.setState(prev => ({
+      quantity: prev.quantity + 1
+    }));
   }
 
   handleMinus() {
-    this.setState(prev => {
-      return {
-        quantity: parseInt(prev.quantity - 1)
-      };
-    });
+    this.setState(prev => ({
+      quantity: Math.max(1, prev.quantity - 1)
+    }));
   }
 
   render() {
-    const { product } = this.state;
-    // eslint-disable-next-line no-console
-    console.log('Quantity:', quantity);
-    const { addToCart, params, cart } = this.props;
+    const { product, quantity, error } = this.state;
+    const { addToCart, cart } = this.props;
+    const subTotal = cart.reduce((accumulator, item) => accumulator + item.price * item.quantity, 0);
     const cartItems = cart.map(cartItem => {
       return (
         <tr key={cartItem.cartItemId}>
-          <td><small>{quantity}</small></td>
+          <td><small>{cartItem.quantity}</small></td>
           <td><small>{cartItem.name}</small></td>
           <td><small>{(cartItem.price / 100).toFixed(2)}</small></td>
-          <td><small>{cartItem.quantity * (cartItem.price / 100).toFixed(2)}</small></td>
+          <td><small>{(cartItem.quantity * cartItem.price / 100).toFixed(2)}</small></td>
         </tr>
       );
     });
-    // eslint-disable-next-line no-console
-    console.log('Cart:', cart);
-    if (!product) {
+    if (error) {
+      return <div className="m-4"><strong>{error}</strong></div>;
+    } else if (!product) {
       return <div><strong>Loading...</strong></div>;
-    } else if (product) {
+    } else {
       return (
         <React.Fragment>
           <div className="container-fluid px-4">
@@ -112,6 +115,7 @@ class ProductDetails extends Component {
                   type="button"
                   name="minus"
                   className="ml-4"
+                  disabled={quantity <= 1}
                   onClick={this.handleMinus}>
                     &minus;
                 </button>
@@ -124,13 +128,9 @@ class ProductDetails extends Component {
                 </button>
                 <button
                   className="btn btn-primary ml-4"
-                  type="submit"
+                  type="button"
                   name="add"
-                  onClick={() => {
-                    // eslint-disable-next-line no-console
-                    console.log('Quantity:', quantity);
-                    addToCart({ productId: params.productId, quantity });
-                  }}>
+                  onClick={() => addToCart(product, quantity)}>
                     Add To Cart
                 </button>
               </section>
@@ -153,9 +153,8 @@ class ProductDetails extends Component {
                         </tbody>
                         <tfoot>
                           <tr>
-                            <td rowSpan="2"><small><strong>Sub-Total:</strong></small></td>
-                            <td></td>
-                            <td></td>
+                            <td colSpan="3"><small><strong>Sub-Total:</strong></small></td>
+                            <td><small><strong>{(subTotal / 100).toFixed(2)}</strong></small></td>
                           </tr>
                         </tfoot>
                       </table>}

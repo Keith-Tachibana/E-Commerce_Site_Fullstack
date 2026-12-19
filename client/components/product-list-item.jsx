@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 
 class ProductListItem extends Component {
   render() {
-    const { products, setView } = this.props;
+    const { products } = this.props;
     const productItems = products.map(product => {
       const artist = product.name.split(':')[0];
       const album = product.name.split(':')[1].split('(')[0];
@@ -11,7 +11,6 @@ class ProductListItem extends Component {
       return (
         <div
           key={product.productId}
-          onClick={(name, params) => setView('details', { productId: product.productId })}
           className="my-4 product-item ">
           <Link to={`/${product.productId}`} className="text-body">
             <div className="card h-100">

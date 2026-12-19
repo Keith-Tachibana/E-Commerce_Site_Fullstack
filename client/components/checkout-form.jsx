@@ -8,7 +8,7 @@ class CheckoutForm extends Component {
       name: '',
       creditCard: '',
       shippingAddress: '',
-      creditCardIsNumber: false,
+      creditCardIsNumber: true,
       nameIsLetters: false,
       addressMultiLine: false,
       emptyFields: false
@@ -19,45 +19,41 @@ class CheckoutForm extends Component {
 
   handleChange(event) {
     const { name, value } = event.target;
-    const digitRegExp = '/^[0-9]*$/g';
-    const lettersRegExp = '/^[A-Za-z]+\\s[A-Za-z]+$/g';
-    const multiLineRegExp = '/\\n/gm';
+    const fields = {
+      name: this.state.name,
+      creditCard: this.state.creditCard,
+      shippingAddress: this.state.shippingAddress,
+      [name]: value
+    };
     this.setState({
       [name]: value,
-      creditCardIsNumber: digitRegExp.test(this.state.creditCard),
-      nameIsLetters: lettersRegExp.test(this.state.name),
-      addressMultiLine: multiLineRegExp.test(this.state.shippingAddress)
-    }, () => {
-      const { name, creditCard, shippingAddress } = this.state;
-      if (name === '' || creditCard === '' || shippingAddress === '') {
-        this.setState(prevState => {
-          return {
-            emptyFields: true
-          };
-        });
-      } else {
-        this.setState(prevState => {
-          return {
-            emptyFields: false
-          };
-        });
-      }
+      creditCardIsNumber: /^[0-9]*$/.test(fields.creditCard),
+      nameIsLetters: /^[A-Za-z]+\s[A-Za-z]+$/.test(fields.name.trim()),
+      addressMultiLine: /\S.*\n.*\S/.test(fields.shippingAddress),
+      emptyFields: fields.name === '' || fields.creditCard === '' || fields.shippingAddress === ''
     });
   }
 
-  handleSubmit(event) {
+  isValid() {
+    const { creditCard, creditCardIsNumber, nameIsLetters, addressMultiLine, emptyFields } = this.state;
+    return !emptyFields && creditCard.length === 16 && creditCardIsNumber && nameIsLetters && addressMultiLine;
+  }
+
+  async handleSubmit(event) {
     event.preventDefault();
+    if (!this.isValid()) return;
     const { placeOrder, history } = this.props;
-    const order = {};
-    order.name = this.state.name;
-    order.creditCard = this.state.creditCard;
-    order.shippingAddress = this.state.shippingAddress;
-    placeOrder(order);
-    history.push('/');
+    const order = {
+      name: this.state.name.trim(),
+      creditCard: this.state.creditCard,
+      shippingAddress: this.state.shippingAddress
+    };
+    const success = await placeOrder(order);
+    if (success) history.push('/');
   }
 
   minLengthCC() {
-    return (this.state.creditCard.length >= 0 && this.state.creditCard.length < 15)
+    return this.state.creditCard.length < 16
       ? 'Your credit card number needs to be 16 digits long.'
       : '';
   }
@@ -100,7 +96,7 @@ class CheckoutForm extends Component {
 
   render() {
     const { cart } = this.props;
-    const total = cart.reduce((accumulator, current) => accumulator + current.price, 0);
+    const total = cart.reduce((accumulator, current) => accumulator + current.price * current.quantity, 0);
     return (
       <React.Fragment>
         <main className="container">
@@ -198,7 +194,7 @@ class CheckoutForm extends Component {
                   name="place-order"
                   type="submit"
                   onClick={this.handleSubmit}
-                  disabled={(this.state.name.length === 0 || this.state.emptyFields) ? 'disabled' : false}
+                  disabled={cart.length === 0 || !this.isValid()}
                   className="btn btn-primary">
                     Place Order
                 </button>

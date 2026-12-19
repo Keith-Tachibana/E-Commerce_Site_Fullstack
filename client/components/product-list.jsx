@@ -18,8 +18,7 @@ class ProductList extends Component {
     try {
       const response = await fetch('/api/products');
       const products = await response.json();
-      // eslint-disable-next-line no-console
-      console.log('Products:', products);
+      if (!response.ok) throw new Error(products.error);
       this.setState({
         products
       });
@@ -32,8 +31,7 @@ class ProductList extends Component {
     return (
       <React.Fragment>
         <ProductListItem
-          products={this.state.products}
-          setView={this.props.setView} />
+          products={this.state.products} />
       </React.Fragment>
     );
   }
