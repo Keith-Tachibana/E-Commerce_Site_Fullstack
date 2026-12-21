@@ -51,6 +51,11 @@
   cursor: pointer;
 }
 
+#summary-table tr td u {
+  text-align: center;
+} 
+
+
 /* .details-top {
   display: grid;
   grid-template-columns: repeat(3, 300px);
