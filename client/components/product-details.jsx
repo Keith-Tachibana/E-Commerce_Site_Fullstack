@@ -100,14 +100,14 @@ class ProductDetails extends Component {
               </Link>
             </div>
             <div className="row gy-4">
-              <main className="col-xs-6 col-sm-6 col-md-6 col-lg-6 col-xl-6 main-detail">
+              <main className="col-12 col-sm-7 col-xl-5 main-detail">
                 <h1 className="my-2 ml-4">{this.state.artist}:</h1>
                 <h2 className="my-2 ml-4"><em>{this.state.album}</em> ({this.state.year})</h2>
                 <h3 className="text-secondary my-4 ml-4">${(product.price / 100).toFixed(2)}</h3>
                 <h6 className="mx-4 my-2"><strong>Verdict: </strong>&quot;{product.shortDescription}.&quot;</h6>
                 <p className="ml-4 text-justify">{product.longDescription}</p>
               </main>
-              <section className="col-xs-4 col-sm-4 col-md-4 col-lg-4 col-xl-4 section-detail pb-2">
+              <section className="col-12 col-sm-5 col-xl-4 section-detail pb-2">
                 <div className="my-3 ml-4">
                   <img src={product.image} alt={product.name} className="img-fluid" />
                 </div>
@@ -134,12 +134,12 @@ class ProductDetails extends Component {
                     Add To Cart
                 </button>
               </section>
-              <div className="col-xs-2 col-sm-2 col-md-2 col-lg-2 col-xl-2">
+              <div className="col-12 col-xl-3 mt-4 mt-xl-0">
                 <aside>
                   <div className="my-2 text-center"><strong><u>Cart Summary</u></strong></div>
                   {cart.length === 0
                     ? <p className="text-center"><em>Your cart is currently empty.</em></p>
-                    : <table id="summary-table">
+                    : <table id="summary-table" className="table table-sm table-borderless">
                         <thead>
                           <tr>
                             <td><small><strong><u>Qty.</u></strong></small></td>
