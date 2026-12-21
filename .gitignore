@@ -4,5 +4,4 @@
 .vscode
 .DS_Store
 node_modules
-server/sessions/*.json
 server/public/main.bundle.js*

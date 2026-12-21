@@ -1,8 +1,9 @@
-const path = require('path');
 const expressSession = require('express-session');
-const sessonFileStore = require('session-file-store');
+const connectPgSimple = require('connect-pg-simple');
 
-const FileStore = sessonFileStore(expressSession);
+const db = require('./database');
+
+const PgStore = connectPgSimple(expressSession);
 
 const sessionMiddleware = expressSession({
   cookie: {
@@ -10,10 +11,11 @@ const sessionMiddleware = expressSession({
   },
   resave: false,
   rolling: true,
-  store: new FileStore({
-    retries: 0,
-    ttl: 28800,
-    path: path.join(__dirname, 'sessions/')
+  store: new PgStore({
+    pool: db,
+    tableName: 'session',
+    createTableIfMissing: true,
+    ttl: 28800
   }),
   saveUninitialized: false,
   secret: process.env.SESSION_SECRET
